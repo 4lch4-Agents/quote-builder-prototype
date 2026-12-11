@@ -1,0 +1,562 @@
+<!doctype html>
+<!--
+  PROTOTYPE: throwaway. Not the Quote Builder.
+  Question: how should the Quote Builder look and behave on the owner's phone (and an office PC)?
+  Plan: three structurally different variants of one Quote Builder page, switchable via ?variant=A|B|C
+  and the floating bar at the bottom (or the ← / → keys).
+    A  Price sheet    : the whole Price Book as one scrolling list, a quantity box on every row (like his Excel sheet)
+    B  Quote first    : starts empty; "+ Add item" opens a picker; the quote is a list of line cards
+    C  Walk the job   : pick the categories in this job, then one screen per category, then a review screen
+  The quote is shared across variants, so the same job can be compared in all three.
+  Prices: GENERATED. Every price, allowance and the Minimum Job is a seeded random value, not a real price.
+  Run: open this file in a browser. No server, no build, nothing saved.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quote Builder prototype</title>
+<style>
+  :root {
+    --bg: #f6f4f0; --surface: #ffffff; --surface-2: #efebe4; --text: #1d1b18; --muted: #6b645a;
+    --line: #ddd6cb; --accent: #8a4b1f; --accent-ink: #ffffff; --accent-soft: #f3e4d7;
+    --good: #2f6b3a; --warn: #9a5b00; --warn-soft: #fbefd9; --danger: #a12a2a;
+    --switcher-h: 56px; --radius: 12px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161513; --surface: #201e1b; --surface-2: #2a2723; --text: #f0ece6; --muted: #a49c90;
+      --line: #3a362f; --accent: #e0935a; --accent-ink: #1a120b; --accent-soft: #3a2a1d;
+      --good: #7cc48a; --warn: #f0b45a; --warn-soft: #3a2e19; --danger: #ef8a8a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.4;
+         padding-bottom: calc(var(--switcher-h) + 16px); -webkit-text-size-adjust: 100%; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  input[type="number"], input[type="text"], input[type="search"] {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0;
+  }
+  input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 14px; min-height: 44px; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; width: 44px; height: 44px; font-size: 20px; line-height: 1; }
+  .proto-banner { background: var(--warn-soft); color: var(--warn); font-size: 12px; text-align: center; padding: 4px 8px; }
+  .minnote { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .minnote:empty { display: none; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .stepper { display: inline-flex; align-items: center; gap: 4px; }
+  .stepper input { width: 84px; text-align: right; }
+  .access { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .access input { width: 64px; text-align: right; }
+  .hint { font-size: 12px; color: var(--muted); }
+
+  /* ---------- switcher (not part of the design) ---------- */
+  #switcher { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 100;
+    display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px;
+    background: #111; color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 14px; }
+  #switcher button { background: transparent; border: 0; color: #fff; height: 40px; min-width: 40px; border-radius: 999px; }
+  #switcher button:hover { background: #333; }
+  #switcher .label { padding: 0 8px; white-space: nowrap; }
+  #state-panel { position: fixed; inset: auto 8px calc(var(--switcher-h) + 8px) 8px; max-height: 50vh; overflow: auto; z-index: 99;
+    background: #111; color: #cfe; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 12px; border-radius: 12px; display: none; white-space: pre; }
+  #state-panel.open { display: block; }
+
+  /* ---------- Variant A: price sheet ---------- */
+  .A-wrap { display: grid; grid-template-columns: 1fr; gap: 16px; max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+  .A-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0 8px; }
+  .A-head h1 { font-size: 18px; margin: 0 0 8px; }
+  .A-tools { display: flex; gap: 8px; align-items: center; }
+  .A-tools input { flex: 1; }
+  .A-tools label { display: flex; gap: 6px; align-items: center; font-size: 14px; white-space: nowrap; }
+  .A-cat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
+  .A-cat > summary { list-style: none; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; cursor: pointer; }
+  .A-cat > summary::-webkit-details-marker { display: none; }
+  .A-cat > summary::before { content: "▸"; margin-right: 8px; color: var(--muted); }
+  .A-cat[open] > summary::before { content: "▾"; }
+  .A-cat > summary .title { flex: 1; }
+  .A-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .A-row.on { background: var(--accent-soft); }
+  .A-row .name { font-weight: 500; }
+  .A-row .notes { font-size: 13px; color: var(--muted); grid-column: 1 / -1; }
+  .A-row .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .A-row .right input { width: 88px; text-align: right; }
+  .A-row .cost { font-size: 13px; }
+  .A-row .access { grid-column: 1 / -1; }
+  .A-foot { position: sticky; bottom: var(--switcher-h); z-index: 5; margin: 0 -16px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .A-foot .total { font-size: 22px; font-weight: 700; }
+  .A-side { display: none; }
+  @media (min-width: 900px) {
+    .A-wrap { grid-template-columns: 1fr 340px; }
+    .A-foot { display: none; }
+    .A-side { display: block; position: sticky; top: 12px; align-self: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 12px; }
+    .A-side h2 { font-size: 16px; margin: 0 0 8px; }
+    .A-side .line { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 3px 0; }
+    .A-side .total { font-size: 26px; font-weight: 700; }
+  }
+
+  /* ---------- Variant B: quote first ---------- */
+  .B-wrap { max-width: 1200px; margin: 0 auto; }
+  .B-top { position: sticky; top: 0; z-index: 5; background: var(--accent); color: var(--accent-ink); padding: 14px 16px; }
+  .B-top .label { font-size: 13px; opacity: .85; }
+  .B-top .total { font-size: 34px; font-weight: 800; line-height: 1.1; }
+  .B-top .sub { font-size: 13px; opacity: .9; }
+  .B-main { padding: 12px 16px; }
+  .B-empty { text-align: center; padding: 48px 16px; color: var(--muted); }
+  .B-line { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
+  .B-line .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .B-line .name { font-weight: 600; }
+  .B-line .bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .B-line .cost { font-size: 18px; font-weight: 700; }
+  .B-line details { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .B-line .remove { border: 0; background: transparent; color: var(--danger); font-size: 14px; padding: 4px; min-height: 32px; }
+  .B-actions { display: flex; gap: 8px; position: sticky; bottom: var(--switcher-h); padding: 10px 16px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  .B-actions .btn.primary { flex: 1; font-size: 17px; }
+  .B-sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 50; }
+  .B-sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 10vh; z-index: 51; background: var(--bg); border-radius: 16px 16px 0 0;
+    display: flex; flex-direction: column; padding-bottom: var(--switcher-h); }
+  .B-sheet header { padding: 12px 16px 8px; display: flex; gap: 8px; align-items: center; }
+  .B-sheet header input { flex: 1; }
+  .B-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 16px 8px; scrollbar-width: none; }
+  .B-chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .B-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .B-pick { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+  .B-pick .group { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 12px 0 4px; }
+  .B-item { display: flex; width: 100%; text-align: left; justify-content: space-between; gap: 12px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; min-height: 48px; }
+  .B-item.in { border-color: var(--accent); }
+  .B-item .n { font-weight: 500; }
+  .B-custom { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-top: 8px; }
+  @media (min-width: 900px) {
+    .B-layout { display: grid; grid-template-columns: 420px 1fr; gap: 0; height: calc(100vh - var(--switcher-h) - 16px); }
+    .B-sheet-back { display: none; }
+    .B-sheet { position: static; border-radius: 0; border-right: 1px solid var(--line); padding-bottom: 0; overflow: hidden; }
+    .B-sheet .close { display: none; }
+    .B-right { overflow-y: auto; }
+    .B-actions .add { display: none; }
+  }
+
+  /* ---------- Variant C: walk the job ---------- */
+  .C-wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; min-height: calc(100vh - var(--switcher-h) - 16px); display: flex; flex-direction: column; }
+  .C-progress { display: flex; gap: 4px; padding: 14px 0 6px; }
+  .C-progress span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .C-progress span.done { background: var(--accent); }
+  .C-step { font-size: 13px; color: var(--muted); }
+  .C-wrap h1 { font-size: 24px; margin: 4px 0 12px; }
+  .C-body { flex: 1; }
+  .C-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  @media (min-width: 600px) { .C-tiles { grid-template-columns: repeat(3, 1fr); } }
+  .C-tile { border: 2px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 14px 12px; text-align: left; min-height: 64px; font-weight: 600; }
+  .C-tile.on { border-color: var(--accent); background: var(--accent-soft); }
+  .C-tile .small { font-weight: 400; display: block; margin-top: 2px; }
+  .C-item { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
+  .C-item.on { border-color: var(--accent); }
+  .C-item .head { display: flex; justify-content: space-between; gap: 8px; }
+  .C-item .name { font-weight: 600; }
+  .C-item .notes { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .C-item .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .C-item .cost { font-weight: 700; }
+  .C-nav { position: sticky; bottom: var(--switcher-h); background: var(--bg); padding: 10px 0; display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); }
+  .C-nav .total { flex: 1; text-align: center; }
+  .C-nav .total b { display: block; font-size: 18px; }
+  .C-review .cat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
+  .C-review .cat h2 { font-size: 16px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; }
+  .C-review .line { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 3px 0; }
+  .C-review .grand { font-size: 30px; font-weight: 800; text-align: right; }
+  .linkish { background: none; border: 0; color: var(--accent); padding: 4px; font-size: 14px; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="proto-banner">PROTOTYPE · made-up prices, nothing saved</div>
+<div id="app"></div>
+<pre id="state-panel"></pre>
+<div id="switcher" role="toolbar" aria-label="Prototype variant switcher">
+  <button id="sw-prev" aria-label="Previous variant">←</button>
+  <span class="label" id="sw-label"></span>
+  <button id="sw-next" aria-label="Next variant">→</button>
+  <button id="sw-state" aria-label="Show quote state" title="Show quote state">{ }</button>
+</div>
+
+<script>
+// ===================== Working data (provisional Price Book shape) =====================
+// Columns: Category · Item · Unit · Price · Break Qty · Break Price · Notes
+const SETTINGS = { minimumJob: 1750 /* generated */, accessSteps: 3 };
+const ACCESS = 'Difficult access';
+const RAW = [
+  ['Artificial Turf','Landscape turf','sq ft',35.5,300,33.5,'$8 turf allowance, 30 mesh infill, drain rock / DG base, 1x4 bender board or PT wood border'],
+  ['Artificial Turf','Putting green','sq ft',22.5,,,'Poly putt 2-tone turf, fringe turf, 4 cups, 30 mesh, drain rock, 1x4 border'],
+  ['Artificial Turf','Putting green surface install','sq ft',30],
+  ['Artificial Turf','Bocce court, turf surface','sq ft',30.5,,,'Pressure-treated wood border'],
+  ['Artificial Turf','Bocce court, oyster shell flour surface','sq ft',58,,,'Pressure-treated wood border'],
+  ['Artificial Turf','Infill: Envirofill','sq ft',17,,,'2.5 lbs per sq ft'],
+  ['Artificial Turf','Gopher guard','sq ft',43.5,,,'Galvanized 1/4" square wire mesh'],
+  ['Artificial Turf','Playground foam','sq ft',17,,,'2" thick, 9 ft fall rating'],
+  ['Artificial Turf','Border upgrade: black metal edging','LF',16,,,'3/16" black metal edging'],
+  ['Artificial Turf','Spread soil on planting areas','cu yd',630],
+  ['Artificial Turf',ACCESS,'sq ft',3,,,'Sq ft reached by steps. 1–3 steps 1×, 4–6 2×, 7–9 3×'],
+  ['Concrete Pavers','Concrete pavers','sq ft',12.5,,,'$23/sq ft paver allowance. Pedestrian. 7.5" dirt demo, geo-tex fabric, 4" base rock, 1" bedding sand, concrete bond beam, polymeric sand'],
+  ['Concrete Pavers','Upgrade: Quarry Stone DF','sq ft',6.5],
+  ['Concrete Pavers','Upgrade: Antiqued Flat Top DF','sq ft',5],
+  ['Concrete Pavers','Upgrade: Catalina Grana DF','sq ft',5.5],
+  ['Concrete Pavers','Upgrade: Mega-Arbel','sq ft',3],
+  ['Concrete Pavers','Upgrade: Dimensions DF','sq ft',6.5],
+  ['Concrete Pavers','Upgrade: Basalite Artisan Smooth Premier','sq ft',3],
+  ['Concrete Pavers','Upgrade: Basalite Artisan Slate Premier','sq ft',2.5],
+  ['Concrete Pavers',ACCESS,'sq ft',2,,,'Sq ft reached by steps. 1–3 steps 1×, 4–6 2×, 7–9 3×'],
+  ['Travertine Pavers','Travertine pavers','sq ft',53.5,,,'$19 paver allowance. Pedestrian, polymeric sand, area-width drainage'],
+  ['Travertine Pavers','Driveable: 5" concrete base','sq ft',14.5],
+  ['Porcelain Pavers','Porcelain pavers','sq ft',50,,,'$14 paver allowance. Pedestrian, on 3" concrete, grouted. No base-rock installs'],
+  ['Porcelain Pavers','Driveable: 5" concrete base','sq ft',44.5],
+  ['Paver Add-ons','Overlay pavers on concrete','sq ft',22.5,,,'Flat work'],
+  ['Paver Add-ons','Drainage','LF',33],
+  ['Paver Add-ons','Concrete removal, 4"','sq ft',63.5,,,'If replacing with another installation'],
+  ['Paver Add-ons','Geogrid','sq ft',0,,,'Included with paver price'],
+  ['Steps','Step build','sq ft',27.5,,,'Working row; contents to confirm'],
+  ['Steps','Travertine steps, bullnose','sq ft',28.5,,,'Length × width'],
+  ['Steps','Porcelain steps, bullnose','sq ft',35,,,'Length × width'],
+  ['Steps','Paver steps','sq ft',30,,,'Bullnose or top-cap tread. $49/LF material allowance'],
+  ['Concrete','Solid patio','sq ft',8,,,'4" concrete on 1" base rock, grey broom finish'],
+  ['Concrete','Solid driveway','sq ft',23,,,'5" concrete on 2" base rock, grey broom finish'],
+  ['Concrete','Step stones, turf gaps','sq ft',69.5,,,'3–5" gap'],
+  ['Concrete','Step stones, gravel gaps','sq ft',35,,,'3–8" gravel gaps. $610/yd gravel allowance'],
+  ['Drainage','Christy box basin, cast iron cover','ea',80],
+  ['Drainage','Channel drain, standard plastic 4"','ea',140],
+  ['Drainage','Channel drain, int. slope, cast iron grate','ea',95],
+  ['Drainage','Drain cover 6x6 / tie-in / pop-up','LF',21],
+  ['Drainage','Drain cover 6x6','LF',25],
+  ['Drainage','Drain lines 3"','ea',65,,,'4" if site needs it'],
+  ['Drainage','French drain, paver field depth','ea',70],
+  ['Drainage','French drain 3 ft','LF',39],
+  ['Drainage','Drywell / pit drain 3x3x3','LF',42],
+  ['Drainage','Sump pump','ea',285,,,'No power included'],
+  ['Fire Pits','Fire pit: natural stone with cap','ea',120,,,'Accessories, plumbing and electrical not included'],
+  ['Fire Pits','Fire pit: man-made stone with cap','ea',1340,,,'Accessories, plumbing and electrical not included'],
+  ['Fire Pits','Fire pit: Weston stone with cap','ea',4255,,,'Accessories, plumbing and electrical not included'],
+  ['Fire Pits','Fire glass','ea',4430],
+  ['Fire Pits','Fire pan insert','ea',60],
+  ['Fire Pits','Lava rock','ea',2150],
+  ['Fire Pits','18" round gas ring','ea',50,,,'Plumbing not included'],
+  ['Ground Cover','Polished pebbles with weed barrier','sq ft',41,,,'No border included'],
+  ['Ground Cover','Lin Creek / Noya cobble with weed barrier','sq ft',8,,,'No border included'],
+  ['Ground Cover','Gold fines','sq ft',14,,,'3" demo, 2" drain rock, 1" non-stabilized gold fines'],
+  ['Ground Cover','DG stabilizer','sq ft',46.5],
+  ['Ground Cover','Mulch','sq ft',69.5],
+  ['Irrigation','Sprinkler move or new sprinkler','ea',100,,,'Over 2 ft may cost more'],
+  ['Irrigation','Sprinkler capping','ea',100],
+  ['Irrigation','Sprinkler lines','LF',17],
+  ['Irrigation','New sprinkler valve','ea',2075],
+  ['Irrigation','Drip hose 1/2" black','LF',19],
+  ['Irrigation','Sprinkler 3/4" schedule 60','LF',18],
+  ['Irrigation','Irrigation timer with Bluetooth','ea',5725],
+  ['Irrigation','Irrigation valve box','ea',3115],
+  ['Irrigation','Remove and haul old irrigation line','LF',6],
+  ['Irrigation','Sod with irrigation','sq ft',45],
+  ['Natural Grass','Grass','sq ft',60.5,,,'3" excavation, 1" amended soil and Bolero, sod install. Controller and valves extra'],
+  ['Natural Grass','New valve on existing water line','ea',25],
+  ['Natural Grass','Convert spigot to feed valves','ea',75],
+  ['Natural Grass','New controller','ea',3275,,,'Rain Bird $490 allowance, 30 ft valve wire allowance'],
+  ['Natural Grass','Re-route valve and sprinklers to drip','ea',1180],
+  ['Natural Grass','Move sprinkler','ea',655],
+  ['Lighting','Focus LED paver light','ea',60,,,'No transformer or wire. Pro Trade pricing'],
+  ['Lighting','Paver lights, 6 LED kit','ea',1075,,,'Transformer, wire and hook-up'],
+  ['Lighting','Paver lights, 10 LED kit','ea',20,,,'Transformer, wire and hook-up'],
+  ['Lighting','Unique Lighting brass fixture','ea',5020],
+  ['Lighting','Unique Lighting hub','ea',95],
+  ['Lighting','Lighting wire, over 100 ft','ea',70],
+  ['Lighting','300 W transformer, mechanical timer','ea',625],
+  ['Lighting','Light fixture','ea',160,,,'$17 allowance: up, well, spot and undercap lights'],
+  ['Planting','1 gallon, labor','ea',4325,,,'Plant cost not included (~$59). Drip included if irrigation is paid for'],
+  ['Planting','5 gallon, labor','ea',210,,,'Plant cost not included (~$23)'],
+  ['Planting','15 gallon, labor','ea',115,,,'Plant cost not included (~$18)'],
+  ['Planting','2x2 box, labor','ea',940,,,'Front yard only unless bobcat. Trees ~$650'],
+  ['Planting','Plant allowance: 1 gallon','ea',3025,,,'Until nursery quote'],
+  ['Planting','Plant allowance: 5 gallon','ea',4725,,,'Until nursery quote'],
+  ['Planting','Plant allowance: 15 gallon','ea',3665,,,'Until nursery quote'],
+  ['Planting','Tree allowance: 2x2 box','ea',3810,,,'Until nursery quote'],
+  ['Tree & Bush Removal','Bush removal, 6 ft tall × 20 ft long','ea',120],
+  ['Tree & Bush Removal','Small tree, 4" trunk, under 10 ft','ea',195,,,'Stump included'],
+  ['Tree & Bush Removal','Small tree, 6" trunk, under 10 ft','ea',5355,,,'Stump extra'],
+  ['Tree & Bush Removal','Medium tree, 8–10" trunk, 10–15 ft','ea',195,,,'Stump extra'],
+  ['Sealing & Power Wash','Sealer / joint stabilizer, BP Pro','sq ft',44.5],
+  ['Sealing & Power Wash','Sealer, wet look, BP Pro','sq ft',50.5],
+  ['Sealing & Power Wash','Power wash','sq ft',28],
+  ['Walls','CMU retaining wall, painted stucco','sq ft',10,,,'$54/LF cap allowance, drainage behind wall'],
+  ['Walls','CMU retaining wall, veneer stone','sq ft',17.5,,,'$60 veneer allowance, $13/LF cap allowance, drainage behind wall'],
+  ['Walls','CMU seat wall, veneer stone (2 sides)','sq ft',51.5,,,'$3 veneer allowance both sides, $45/LF cap allowance'],
+  ['Walls','Paver block retaining wall','sq ft',20.5,,,'$39 block allowance, top row turned as cap, drainage behind wall'],
+  ['Walls','Paver block seat wall','sq ft',15,,,'$43 block allowance, top row turned as cap'],
+  ['Walls','Pressure-treated wood wall','sq ft',19.5,,,'4x4s 4 ft on center, 2x6 cap, 5" drain rock in fabric'],
+  ['Walls','Curved wall sections','sq ft',35.5],
+  ['Walls','Curved cap sections','LF',40],
+  ['Walls','Bullnose installation','LF',32],
+  ['Walls','Demo: block / paver / brick wall or fence','sq ft',19],
+  ['Walls','Demo: wood wall','sq ft',4],
+  ['Job','Haul-off','ea',2180,,,'Made-up value'],
+  ['Job','Delivery','ea',1480,,,'Made-up value'],
+  ['Job','Permit','ea',575,,,'Made-up value'],
+];
+const BOOK = RAW.map(([cat,item,unit,price,breakQty,breakPrice,notes],id) =>
+  ({ id, cat, item, unit, price, breakQty: breakQty ?? null, breakPrice: breakPrice ?? null, notes: notes || '' }));
+const CATS = [...new Set(BOOK.map(r => r.cat))];
+const byCat = c => BOOK.filter(r => r.cat === c);
+const isAccess = r => r.item === ACCESS;
+
+// ===================== Quote state (in memory, shared by all variants) =====================
+const quote = { lines: new Map(), custom: [] }; // lines: id -> { qty, steps }
+let customSeq = 1;
+
+const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const money = n => fmt.format(n || 0);
+const unitPrice = r => `${money(r.price)}/${r.unit}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+function lineCost(r, l) {
+  if (!l || !(l.qty > 0)) return 0;
+  if (isAccess(r)) return l.qty * r.price * Math.ceil((l.steps || 0) / SETTINGS.accessSteps);
+  const p = r.breakQty != null && l.qty >= r.breakQty ? r.breakPrice : r.price;
+  return l.qty * p;
+}
+function lineDetail(r, l) {
+  if (isAccess(r)) { const m = Math.ceil((l.steps || 0) / SETTINGS.accessSteps); return `${l.qty} ${r.unit} × ${money(r.price)} × ${m} (${l.steps || 0} steps)`; }
+  const broke = r.breakQty != null && l.qty >= r.breakQty;
+  return `${l.qty} ${r.unit} × ${money(broke ? r.breakPrice : r.price)}${broke ? ' (price break)' : ''}`;
+}
+function totals() {
+  let subtotal = 0; const perCat = {};
+  for (const [id, l] of quote.lines) { const r = BOOK[id]; const c = lineCost(r, l); subtotal += c; perCat[r.cat] = (perCat[r.cat] || 0) + c; }
+  for (const c of quote.custom) { subtotal += c.amount || 0; perCat['Custom'] = (perCat['Custom'] || 0) + (c.amount || 0); }
+  const minApplies = subtotal > 0 && subtotal < SETTINGS.minimumJob;
+  return { subtotal, perCat, minApplies, total: minApplies ? SETTINGS.minimumJob : subtotal, count: [...quote.lines.values()].filter(l => l.qty > 0).length + quote.custom.length };
+}
+function setQty(id, qty) {
+  qty = parseFloat(qty);
+  if (!(qty > 0)) { quote.lines.delete(id); return; }
+  const l = quote.lines.get(id) || { qty: 0, steps: 0 }; l.qty = qty; quote.lines.set(id, l);
+}
+function setSteps(id, steps) { const l = quote.lines.get(id); if (l) l.steps = Math.max(0, parseInt(steps, 10) || 0); }
+function addLine(id) { if (!quote.lines.has(id)) quote.lines.set(id, { qty: 0, steps: 0 }); }
+
+// Small live refresh so typing into a box never loses focus: anything with these data-* attrs gets updated.
+function refresh() {
+  const t = totals();
+  document.querySelectorAll('[data-total]').forEach(e => e.textContent = money(t.total));
+  document.querySelectorAll('[data-count]').forEach(e => e.textContent = `${t.count} line${t.count === 1 ? '' : 's'}`);
+  document.querySelectorAll('[data-minnote]').forEach(e => e.textContent = t.minApplies
+    ? `Under the Minimum Job: items add to ${money(t.subtotal)}, quote is ${money(SETTINGS.minimumJob)}` : '');
+  document.querySelectorAll('[data-cost]').forEach(e => { const id = +e.dataset.cost; const l = quote.lines.get(id);
+    e.textContent = l && l.qty > 0 ? money(lineCost(BOOK[id], l)) : ''; });
+  document.querySelectorAll('[data-detail]').forEach(e => { const id = +e.dataset.detail; const l = quote.lines.get(id);
+    e.textContent = l && l.qty > 0 ? lineDetail(BOOK[id], l) : ''; });
+  document.querySelectorAll('[data-catsum]').forEach(e => { const v = t.perCat[e.dataset.catsum]; e.textContent = v ? money(v) : ''; });
+  document.querySelectorAll('[data-rowon]').forEach(e => e.classList.toggle('on', quote.lines.has(+e.dataset.rowon) && quote.lines.get(+e.dataset.rowon).qty > 0));
+  document.querySelectorAll('[data-summary]').forEach(e => e.innerHTML = summaryHTML());
+  dumpState();
+}
+function summaryHTML() {
+  const t = totals(); if (!t.count) return '<p class="muted small">No items yet.</p>';
+  let h = '';
+  for (const [id, l] of quote.lines) { if (!(l.qty > 0)) continue; const r = BOOK[id];
+    h += `<div class="line"><span>${esc(r.item)} <span class="muted">· ${l.qty} ${r.unit}</span></span><span class="money">${money(lineCost(r, l))}</span></div>`; }
+  for (const c of quote.custom) h += `<div class="line"><span>${esc(c.name || 'Custom line')}</span><span class="money">${money(c.amount)}</span></div>`;
+  return h;
+}
+function accessInputs(r, l, prefix) {
+  if (!isAccess(r)) return '';
+  return `<div class="access"><label>Steps up/down <input type="number" inputmode="numeric" min="0" step="1" value="${l ? l.steps : ''}" data-steps="${r.id}" placeholder="0"></label>
+    <span class="hint">${SETTINGS.accessSteps} steps per multiple</span></div>`;
+}
+function breakHint(r) { return r.breakQty != null ? `<span class="tag">${money(r.breakPrice)} at ${r.breakQty}+ ${r.unit}</span>` : ''; }
+function wireInputs(root) {
+  root.querySelectorAll('[data-qty]').forEach(i => i.addEventListener('input', () => { setQty(+i.dataset.qty, i.value); refresh(); }));
+  root.querySelectorAll('[data-steps]').forEach(i => i.addEventListener('input', () => { const id = +i.dataset.steps; if (!quote.lines.has(id)) quote.lines.set(id, { qty: 0, steps: 0 }); setSteps(id, i.value); refresh(); }));
+}
+
+// ===================== Variant A: Price sheet =====================
+const A = { name: 'Price sheet', search: '', onlyInQuote: false, open: new Set() };
+A.render = function (app) {
+  const q = A.search.trim().toLowerCase();
+  const match = r => (!q || (r.item + ' ' + r.cat + ' ' + r.notes).toLowerCase().includes(q)) && (!A.onlyInQuote || (quote.lines.get(r.id)?.qty > 0));
+  let cats = '';
+  for (const c of CATS) {
+    const rows = byCat(c).filter(match); if (!rows.length) continue;
+    const open = q || A.onlyInQuote || A.open.has(c);
+    cats += `<details class="A-cat" data-cat="${esc(c)}" ${open ? 'open' : ''}><summary><span class="title">${esc(c)}</span><span class="money small" data-catsum="${esc(c)}"></span></summary>`;
+    for (const r of rows) { const l = quote.lines.get(r.id);
+      cats += `<div class="A-row" data-rowon="${r.id}">
+        <div><div class="name">${esc(r.item)}</div><div class="small muted">${unitPrice(r)} ${breakHint(r)}</div></div>
+        <div class="right"><input type="number" inputmode="decimal" min="0" placeholder="${r.unit}" value="${l && l.qty > 0 ? l.qty : ''}" data-qty="${r.id}" aria-label="${esc(r.item)} quantity in ${r.unit}">
+          <span class="cost money" data-cost="${r.id}"></span></div>
+        ${r.notes ? `<div class="notes">${esc(r.notes)}</div>` : ''}
+        ${accessInputs(r, l)}
+      </div>`; }
+    cats += `</details>`;
+  }
+  app.innerHTML = `<div class="A-wrap"><div>
+    <div class="A-head"><h1>New quote</h1>
+      <div class="A-tools"><input type="search" placeholder="Search items" value="${esc(A.search)}" id="A-search">
+      <label><input type="checkbox" id="A-only" ${A.onlyInQuote ? 'checked' : ''}> In quote</label></div></div>
+    ${cats || '<p class="muted">Nothing matches.</p>'}
+    ${customBlock()}
+    <div class="A-foot"><div><div class="small muted" data-count></div><div class="total money" data-total></div></div><div class="minnote" data-minnote></div></div>
+  </div>
+  <aside class="A-side"><h2>Quote</h2><div data-summary></div><hr style="border:0;border-top:1px solid var(--line)">
+    <div class="minnote" data-minnote></div><div class="small muted" style="margin-top:6px">Total</div><div class="total money" data-total></div></aside></div>`;
+  const s = app.querySelector('#A-search');
+  s.addEventListener('input', () => { A.search = s.value; const pos = s.selectionStart; A.render(app); const n = app.querySelector('#A-search'); n.focus(); n.setSelectionRange(pos, pos); });
+  app.querySelector('#A-only').addEventListener('change', e => { A.onlyInQuote = e.target.checked; A.render(app); });
+  app.querySelectorAll('.A-cat').forEach(d => d.addEventListener('toggle', () => { if (!q && !A.onlyInQuote) d.open ? A.open.add(d.dataset.cat) : A.open.delete(d.dataset.cat); }));
+  wireInputs(app); wireCustom(app, () => A.render(app)); refresh();
+};
+function customBlock() {
+  return `<div class="A-cat" style="padding:12px 14px"><div style="font-weight:600">Custom lines</div>
+    <div class="small muted">For anything not in the Price Book ("subject to quote" items)</div>
+    ${quote.custom.map(c => `<div class="B-custom"><input type="text" placeholder="Description" value="${esc(c.name)}" data-cname="${c.id}">
+      <input type="number" inputmode="decimal" placeholder="$" value="${c.amount || ''}" data-camount="${c.id}"></div>`).join('')}
+    <button class="btn ghost" style="margin-top:8px" data-addcustom>+ Custom line</button></div>`;
+}
+function wireCustom(root, rerender) {
+  root.querySelectorAll('[data-addcustom]').forEach(b => b.addEventListener('click', () => { quote.custom.push({ id: customSeq++, name: '', amount: 0 }); rerender(); }));
+  root.querySelectorAll('[data-cname]').forEach(i => i.addEventListener('input', () => { quote.custom.find(c => c.id === +i.dataset.cname).name = i.value; refresh(); }));
+  root.querySelectorAll('[data-camount]').forEach(i => i.addEventListener('input', () => { quote.custom.find(c => c.id === +i.dataset.camount).amount = parseFloat(i.value) || 0; refresh(); }));
+  root.querySelectorAll('[data-cremove]').forEach(b => b.addEventListener('click', () => { quote.custom = quote.custom.filter(c => c.id !== +b.dataset.cremove); rerender(); }));
+}
+
+// ===================== Variant B: Quote first =====================
+const B = { name: 'Quote first', sheetOpen: false, search: '', cat: null, focusId: null };
+B.render = function (app) {
+  const desktop = matchMedia('(min-width: 900px)').matches;
+  const showPicker = B.sheetOpen || desktop;
+  let lines = '';
+  for (const [id, l] of quote.lines) { const r = BOOK[id];
+    lines += `<div class="B-line"><div class="top"><div><div class="name">${esc(r.item)}</div><div class="small muted">${esc(r.cat)} · ${unitPrice(r)} ${breakHint(r)}</div></div>
+      <button class="remove" data-remove="${id}">Remove</button></div>
+      ${r.notes ? `<details><summary>Notes</summary>${esc(r.notes)}</details>` : ''}
+      <div class="bottom"><div class="stepper"><button class="icon-btn" data-dec="${id}" aria-label="Less">−</button>
+        <input type="number" inputmode="decimal" min="0" value="${l.qty || ''}" placeholder="0" data-qty="${id}" aria-label="Quantity in ${r.unit}">
+        <span class="muted small">${r.unit}</span><button class="icon-btn" data-inc="${id}" aria-label="More">+</button></div>
+        <div style="text-align:right"><div class="cost money" data-cost="${id}"></div><div class="hint" data-detail="${id}"></div></div></div>
+      ${accessInputs(r, l)}</div>`; }
+  for (const c of quote.custom) {
+    lines += `<div class="B-line"><div class="top"><div class="name">Custom line</div><button class="remove" data-cremove="${c.id}">Remove</button></div>
+      <div class="B-custom"><input type="text" placeholder="Description" value="${esc(c.name)}" data-cname="${c.id}"><input type="number" inputmode="decimal" placeholder="$" value="${c.amount || ''}" data-camount="${c.id}"></div></div>`; }
+
+  const q = B.search.trim().toLowerCase();
+  const rows = BOOK.filter(r => (!B.cat || r.cat === B.cat) && (!q || (r.item + ' ' + r.cat + ' ' + r.notes).toLowerCase().includes(q)));
+  let pick = '', last = null;
+  for (const r of rows) { if (r.cat !== last) { pick += `<div class="group">${esc(r.cat)}</div>`; last = r.cat; }
+    pick += `<button class="B-item ${quote.lines.has(r.id) ? 'in' : ''}" data-pick="${r.id}"><span><span class="n">${esc(r.item)}</span><br><span class="small muted">${r.notes ? esc(r.notes) : ''}</span></span>
+      <span class="small money">${quote.lines.has(r.id) ? '✓ ' : ''}${unitPrice(r)}</span></button>`; }
+  const picker = `<div class="B-sheet" role="dialog" aria-label="Add item"><header><input type="search" id="B-search" placeholder="Search the Price Book" value="${esc(B.search)}">
+      <button class="btn close" data-close>Done</button></header>
+    <div class="B-chips"><button class="B-chip ${!B.cat ? 'on' : ''}" data-cat="">All</button>${CATS.map(c => `<button class="B-chip ${B.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="B-pick">${pick || '<p class="muted">Nothing matches.</p>'}<button class="btn ghost" data-addcustom style="width:100%;margin-top:8px">+ Custom line (not in the Price Book)</button></div></div>`;
+
+  app.innerHTML = `<div class="B-wrap B-layout">
+    ${showPicker ? (desktop ? '' : '<div class="B-sheet-back" data-close></div>') + picker : ''}
+    <div class="B-right"><div class="B-top"><div class="label">Quote total</div><div class="total money" data-total></div><div class="sub" data-count></div></div>
+      <div class="B-main"><div class="minnote" data-minnote style="margin-bottom:10px"></div>
+        ${lines || `<div class="B-empty"><p style="font-size:18px">No items yet</p><p>Tap <b>+ Add item</b> to start${desktop ? ', or pick from the list on the left' : ''}.</p></div>`}</div>
+      <div class="B-actions"><button class="btn primary add" data-open>+ Add item</button></div></div></div>`;
+
+  app.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { B.sheetOpen = true; B.render(app); }));
+  app.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { B.sheetOpen = false; B.render(app); }));
+  app.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => { B.cat = b.dataset.cat || null; B.render(app); }));
+  app.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { const id = +b.dataset.pick; addLine(id); B.sheetOpen = false; B.focusId = id; B.render(app); }));
+  app.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => { quote.lines.delete(+b.dataset.remove); B.render(app); }));
+  app.querySelectorAll('[data-inc],[data-dec]').forEach(b => b.addEventListener('click', () => { const id = +(b.dataset.inc ?? b.dataset.dec);
+    const l = quote.lines.get(id); const next = Math.max(0, (l.qty || 0) + (b.dataset.inc ? 1 : -1)); l.qty = next;
+    app.querySelector(`[data-qty="${id}"]`).value = next || ''; refresh(); }));
+  // In B a line stays on the quote at qty 0 until Remove is tapped.
+  app.querySelectorAll('[data-qty]').forEach(i => i.addEventListener('input', () => { const l = quote.lines.get(+i.dataset.qty); l.qty = parseFloat(i.value) || 0; refresh(); }));
+  app.querySelectorAll('[data-steps]').forEach(i => i.addEventListener('input', () => { setSteps(+i.dataset.steps, i.value); refresh(); }));
+  const s = app.querySelector('#B-search');
+  if (s) s.addEventListener('input', () => { B.search = s.value; const pos = s.selectionStart; B.render(app); const n = app.querySelector('#B-search'); n.focus(); n.setSelectionRange(pos, pos); });
+  wireCustom(app, () => { B.sheetOpen = false; B.render(app); });
+  if (B.focusId != null) { const i = app.querySelector(`[data-qty="${B.focusId}"]`); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } B.focusId = null; }
+  refresh();
+};
+
+// ===================== Variant C: Walk the job =====================
+const C = { name: 'Walk the job', chosen: new Set(), step: 0 }; // step 0 = pick categories, 1..n = categories, n+1 = review
+C.render = function (app) {
+  // categories already on the quote are always part of the walk
+  for (const [id] of quote.lines) C.chosen.add(BOOK[id].cat);
+  const cats = CATS.filter(c => C.chosen.has(c));
+  const last = cats.length + 1; if (C.step > last) C.step = last;
+  const dots = Array.from({ length: last + 1 }, (_, i) => `<span class="${i <= C.step ? 'done' : ''}"></span>`).join('');
+  let body = '', title = '', stepLabel = '';
+  if (C.step === 0) {
+    stepLabel = 'Step 1'; title = "What's in this job?";
+    body = `<div class="C-tiles">${CATS.map(c => `<button class="C-tile ${C.chosen.has(c) ? 'on' : ''}" data-tile="${esc(c)}">${esc(c)}<span class="small muted">${byCat(c).length} items</span></button>`).join('')}</div>
+      <p class="hint">Tap everything the job includes. You can come back.</p>`;
+  } else if (C.step < last) {
+    const c = cats[C.step - 1]; stepLabel = `Step ${C.step + 1} of ${last + 1}`; title = c;
+    body = byCat(c).map(r => { const l = quote.lines.get(r.id);
+      return `<div class="C-item" data-rowon="${r.id}"><div class="head"><div><div class="name">${esc(r.item)}</div>${r.notes ? `<div class="notes">${esc(r.notes)}</div>` : ''}</div>
+        <div class="small muted money" style="text-align:right">${unitPrice(r)}<br>${breakHint(r)}</div></div>
+        <div class="row"><div class="stepper"><input type="number" inputmode="decimal" min="0" placeholder="0" value="${l && l.qty > 0 ? l.qty : ''}" data-qty="${r.id}" aria-label="${esc(r.item)} quantity"><span class="muted small">${r.unit}</span></div>
+          <span class="cost money" data-cost="${r.id}"></span></div>${accessInputs(r, l)}</div>`; }).join('');
+  } else {
+    stepLabel = 'Review'; title = 'Quote';
+    const t = totals();
+    body = `<div class="C-review">${cats.map((c, i) => { const ls = [...quote.lines].filter(([id, l]) => BOOK[id].cat === c && l.qty > 0);
+        return `<div class="cat"><h2><span>${esc(c)}</span><button class="linkish" data-goto="${i + 1}">Edit</button></h2>
+          ${ls.length ? ls.map(([id, l]) => `<div class="line"><span>${esc(BOOK[id].item)}<br><span class="hint">${lineDetail(BOOK[id], l)}</span></span><span class="money">${money(lineCost(BOOK[id], l))}</span></div>`).join('') : '<div class="hint">Nothing entered</div>'}
+          ${ls.length ? `<div class="line" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><b>Subtotal</b><b class="money">${money(t.perCat[c])}</b></div>` : ''}</div>`; }).join('')}
+      ${customBlock()}
+      <div class="minnote" data-minnote></div><div class="small muted" style="text-align:right;margin-top:8px">Total</div><div class="grand money" data-total></div></div>`;
+  }
+  const next = C.step === 0 ? (cats.length ? 'Start' : 'Pick something') : C.step === last ? 'Start over' : C.step === last - 1 ? 'Review' : 'Next';
+  app.innerHTML = `<div class="C-wrap"><div class="C-progress">${dots}</div><div class="C-step">${stepLabel}</div><h1>${esc(title)}</h1>
+    <div class="C-body">${body}</div>
+    <div class="C-nav"><button class="btn" data-back ${C.step === 0 ? 'disabled' : ''}>Back</button>
+      <div class="total"><span class="small muted" data-count></span><b class="money" data-total></b></div>
+      <button class="btn primary" data-next ${C.step === 0 && !cats.length ? 'disabled' : ''}>${next}</button></div></div>`;
+  app.querySelectorAll('[data-tile]').forEach(b => b.addEventListener('click', () => { const c = b.dataset.tile;
+    if (C.chosen.has(c) && ![...quote.lines.keys()].some(id => BOOK[id].cat === c)) C.chosen.delete(c); else C.chosen.add(c); C.render(app); }));
+  app.querySelector('[data-back]').addEventListener('click', () => { C.step = Math.max(0, C.step - 1); C.render(app); scrollTo(0, 0); });
+  app.querySelector('[data-next]').addEventListener('click', () => { C.step = C.step === last ? 0 : C.step + 1; C.render(app); scrollTo(0, 0); });
+  app.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { C.step = +b.dataset.goto; C.render(app); scrollTo(0, 0); }));
+  wireInputs(app); wireCustom(app, () => C.render(app)); refresh();
+};
+
+// ===================== Switcher + state panel =====================
+const VARIANTS = { A, B, C };
+const KEYS = Object.keys(VARIANTS);
+let current = new URLSearchParams(location.search).get('variant');
+if (!KEYS.includes(current)) current = 'A';
+const app = document.getElementById('app');
+function show(key) {
+  current = key; const u = new URL(location.href); u.searchParams.set('variant', key); history.replaceState(null, '', u);
+  document.getElementById('sw-label').textContent = `${key} · ${VARIANTS[key].name}`;
+  document.title = `Quote Builder prototype · ${key}`;
+  VARIANTS[key].render(app); dumpState();
+}
+function cycle(d) { show(KEYS[(KEYS.indexOf(current) + d + KEYS.length) % KEYS.length]); }
+document.getElementById('sw-prev').onclick = () => cycle(-1);
+document.getElementById('sw-next').onclick = () => cycle(1);
+document.getElementById('sw-state').onclick = () => document.getElementById('state-panel').classList.toggle('open');
+addEventListener('keydown', e => {
+  const t = e.target; if (t.closest && (t.closest('input, textarea, [contenteditable]'))) return;
+  if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1);
+});
+let lastWide = matchMedia('(min-width: 900px)').matches;
+addEventListener('resize', () => { const w = matchMedia('(min-width: 900px)').matches; if (w !== lastWide) { lastWide = w; if (current === 'B') B.render(app); } });
+function dumpState() {
+  const t = totals();
+  const lines = [...quote.lines].map(([id, l]) => ({ category: BOOK[id].cat, item: BOOK[id].item, unit: BOOK[id].unit, qty: l.qty, ...(isAccess(BOOK[id]) ? { steps: l.steps } : {}), cost: +lineCost(BOOK[id], l).toFixed(2) }));
+  document.getElementById('state-panel').textContent = JSON.stringify({ variant: current, settings: SETTINGS, lines, custom: quote.custom,
+    subtotal: +t.subtotal.toFixed(2), minimumJobApplies: t.minApplies, total: +t.total.toFixed(2) }, null, 2);
+}
+show(current);
+</script>
+</body>
+</html>
