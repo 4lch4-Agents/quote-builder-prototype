@@ -3,7 +3,7 @@
   PROTOTYPE: throwaway. Not the Quote Builder.
   Question: how should the Quote Builder look and behave on the owner's phone (and an office PC)?
   Plan: three structurally different variants of one Quote Builder page, switchable via ?variant=A|B|C
-  and the floating bar at the bottom (or the ← / → keys).
+  and the strip across the top (or the ← / → keys).
     A  Price sheet    : the whole Price Book as one scrolling list, a quantity box on every row (like his Excel sheet)
     B  Quote first    : starts empty; "+ Add item" opens a picker; the quote is a list of line cards
     C  Walk the job   : pick the categories in this job, then one screen per category, then a review screen
@@ -21,7 +21,7 @@
     --bg: #f6f4f0; --surface: #ffffff; --surface-2: #efebe4; --text: #1d1b18; --muted: #6b645a;
     --line: #ddd6cb; --accent: #8a4b1f; --accent-ink: #ffffff; --accent-soft: #f3e4d7;
     --good: #2f6b3a; --warn: #9a5b00; --warn-soft: #fbefd9; --danger: #a12a2a;
-    --switcher-h: 56px; --radius: 12px;
+    --switcher-h: 0px; --radius: 12px;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
@@ -34,7 +34,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.4;
-         padding-bottom: calc(var(--switcher-h) + 16px); -webkit-text-size-adjust: 100%; }
+         padding-bottom: env(safe-area-inset-bottom); -webkit-text-size-adjust: 100%; }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; }
   input[type="number"], input[type="text"], input[type="search"] {
@@ -57,13 +57,13 @@
   .hint { font-size: 12px; color: var(--muted); }
 
   /* ---------- switcher (not part of the design) ---------- */
-  #switcher { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 100;
-    display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px;
-    background: #111; color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 14px; }
+  #switcher { display: flex; align-items: center; gap: 2px; padding: 2px 8px; background: #111; color: #fff; font-size: 14px; }
+  #switcher .proto { margin-right: auto; color: #f0b45a; font-size: 11px; line-height: 1.25; letter-spacing: .02em; }
   #switcher button { background: transparent; border: 0; color: #fff; height: 40px; min-width: 40px; border-radius: 999px; }
+  #switcher #sw-state { margin-left: 6px; color: #aaa; }
   #switcher button:hover { background: #333; }
   #switcher .label { padding: 0 8px; white-space: nowrap; }
-  #state-panel { position: fixed; inset: auto 8px calc(var(--switcher-h) + 8px) 8px; max-height: 50vh; overflow: auto; z-index: 99;
+  #state-panel { position: fixed; inset: 52px 8px auto 8px; max-height: 50vh; overflow: auto; z-index: 99;
     background: #111; color: #cfe; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 12px; border-radius: 12px; display: none; white-space: pre; }
   #state-panel.open { display: block; }
 
@@ -173,15 +173,15 @@
 </style>
 </head>
 <body>
-<div class="proto-banner">PROTOTYPE · made-up prices, nothing saved</div>
-<div id="app"></div>
-<pre id="state-panel"></pre>
 <div id="switcher" role="toolbar" aria-label="Prototype variant switcher">
+  <span class="proto">PROTOTYPE<br>made-up prices</span>
   <button id="sw-prev" aria-label="Previous variant">←</button>
   <span class="label" id="sw-label"></span>
   <button id="sw-next" aria-label="Next variant">→</button>
   <button id="sw-state" aria-label="Show quote state" title="Show quote state">{ }</button>
 </div>
+<div id="app"></div>
+<pre id="state-panel"></pre>
 
 <script>
 // ===================== Working data (provisional Price Book shape) =====================
