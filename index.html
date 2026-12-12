@@ -8,7 +8,7 @@
     B  Quote first    : starts empty; "+ Add item" opens a picker; the quote is a list of line cards
     C  Walk the job   : pick the categories in this job, then one screen per category, then a review screen
   The quote is shared across variants, so the same job can be compared in all three.
-  Prices: GENERATED. Every price, allowance and the Minimum Job is a seeded random value, not a real price.
+  Prices: GENERATED. Every price and allowance is a seeded random value, not a real price.
   Run: open this file in a browser. No server, no build, nothing saved.
 -->
 <html lang="en">
@@ -49,8 +49,6 @@
   .btn.ghost { background: transparent; }
   .icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; width: 44px; height: 44px; font-size: 20px; line-height: 1; }
   .proto-banner { background: var(--warn-soft); color: var(--warn); font-size: 12px; text-align: center; padding: 4px 8px; }
-  .minnote { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
-  .minnote:empty { display: none; }
   .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
   .stepper { display: inline-flex; align-items: center; gap: 4px; }
   .stepper input { width: 84px; text-align: right; }
@@ -188,7 +186,7 @@
 <script>
 // ===================== Working data (provisional Price Book shape) =====================
 // Columns: Category · Item · Unit · Price · Break Qty · Break Price · Notes
-const SETTINGS = { minimumJob: 1750 /* generated */, accessSteps: 3 };
+const SETTINGS = { accessSteps: 3 };
 const ACCESS = 'Difficult access';
 const RAW = [
   ['Artificial Turf','Landscape turf','sq ft',35.5,300,33.5,'$8 turf allowance, 30 mesh infill, drain rock / DG base, 1x4 bender board or PT wood border'],
@@ -333,8 +331,7 @@ function totals() {
   let subtotal = 0; const perCat = {};
   for (const [id, l] of quote.lines) { const r = BOOK[id]; const c = lineCost(r, l); subtotal += c; perCat[r.cat] = (perCat[r.cat] || 0) + c; }
   for (const c of quote.custom) { subtotal += c.amount || 0; perCat['Custom'] = (perCat['Custom'] || 0) + (c.amount || 0); }
-  const minApplies = subtotal > 0 && subtotal < SETTINGS.minimumJob;
-  return { subtotal, perCat, minApplies, total: minApplies ? SETTINGS.minimumJob : subtotal, count: [...quote.lines.values()].filter(l => l.qty > 0).length + quote.custom.length };
+  return { subtotal, perCat, total: subtotal, count: [...quote.lines.values()].filter(l => l.qty > 0).length + quote.custom.length };
 }
 function setQty(id, qty) {
   qty = parseFloat(qty);
@@ -349,8 +346,6 @@ function refresh() {
   const t = totals();
   document.querySelectorAll('[data-total]').forEach(e => e.textContent = money(t.total));
   document.querySelectorAll('[data-count]').forEach(e => e.textContent = `${t.count} line${t.count === 1 ? '' : 's'}`);
-  document.querySelectorAll('[data-minnote]').forEach(e => e.textContent = t.minApplies
-    ? `Under the Minimum Job: items add to ${money(t.subtotal)}, quote is ${money(SETTINGS.minimumJob)}` : '');
   document.querySelectorAll('[data-cost]').forEach(e => { const id = +e.dataset.cost; const l = quote.lines.get(id);
     e.textContent = l && l.qty > 0 ? money(lineCost(BOOK[id], l)) : ''; });
   document.querySelectorAll('[data-detail]').forEach(e => { const id = +e.dataset.detail; const l = quote.lines.get(id);
@@ -405,10 +400,10 @@ A.render = function (app) {
       <label><input type="checkbox" id="A-only" ${A.onlyInQuote ? 'checked' : ''}> In quote</label></div></div>
     ${cats || '<p class="muted">Nothing matches.</p>'}
     ${customBlock()}
-    <div class="A-foot"><div><div class="small muted" data-count></div><div class="total money" data-total></div></div><div class="minnote" data-minnote></div></div>
+    <div class="A-foot"><div><div class="small muted" data-count></div><div class="total money" data-total></div></div></div>
   </div>
   <aside class="A-side"><h2>Quote</h2><div data-summary></div><hr style="border:0;border-top:1px solid var(--line)">
-    <div class="minnote" data-minnote></div><div class="small muted" style="margin-top:6px">Total</div><div class="total money" data-total></div></aside></div>`;
+    <div class="small muted" style="margin-top:6px">Total</div><div class="total money" data-total></div></aside></div>`;
   const s = app.querySelector('#A-search');
   s.addEventListener('input', () => { A.search = s.value; const pos = s.selectionStart; A.render(app); const n = app.querySelector('#A-search'); n.focus(); n.setSelectionRange(pos, pos); });
   app.querySelector('#A-only').addEventListener('change', e => { A.onlyInQuote = e.target.checked; A.render(app); });
@@ -462,7 +457,7 @@ B.render = function (app) {
   app.innerHTML = `<div class="B-wrap B-layout">
     ${showPicker ? (desktop ? '' : '<div class="B-sheet-back" data-close></div>') + picker : ''}
     <div class="B-right"><div class="B-top"><div class="label">Quote total</div><div class="total money" data-total></div><div class="sub" data-count></div></div>
-      <div class="B-main"><div class="minnote" data-minnote style="margin-bottom:10px"></div>
+      <div class="B-main">
         ${lines || `<div class="B-empty"><p style="font-size:18px">No items yet</p><p>Tap <b>+ Add item</b> to start${desktop ? ', or pick from the list on the left' : ''}.</p></div>`}</div>
       <div class="B-actions"><button class="btn primary add" data-open>+ Add item</button></div></div></div>`;
 
@@ -512,7 +507,7 @@ C.render = function (app) {
           ${ls.length ? ls.map(([id, l]) => `<div class="line"><span>${esc(BOOK[id].item)}<br><span class="hint">${lineDetail(BOOK[id], l)}</span></span><span class="money">${money(lineCost(BOOK[id], l))}</span></div>`).join('') : '<div class="hint">Nothing entered</div>'}
           ${ls.length ? `<div class="line" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><b>Subtotal</b><b class="money">${money(t.perCat[c])}</b></div>` : ''}</div>`; }).join('')}
       ${customBlock()}
-      <div class="minnote" data-minnote></div><div class="small muted" style="text-align:right;margin-top:8px">Total</div><div class="grand money" data-total></div></div>`;
+      <div class="small muted" style="text-align:right;margin-top:8px">Total</div><div class="grand money" data-total></div></div>`;
   }
   const next = C.step === 0 ? (cats.length ? 'Start' : 'Pick something') : C.step === last ? 'Start over' : C.step === last - 1 ? 'Review' : 'Next';
   app.innerHTML = `<div class="C-wrap"><div class="C-progress">${dots}</div><div class="C-step">${stepLabel}</div><h1>${esc(title)}</h1>
@@ -554,7 +549,7 @@ function dumpState() {
   const t = totals();
   const lines = [...quote.lines].map(([id, l]) => ({ category: BOOK[id].cat, item: BOOK[id].item, unit: BOOK[id].unit, qty: l.qty, ...(isAccess(BOOK[id]) ? { steps: l.steps } : {}), cost: +lineCost(BOOK[id], l).toFixed(2) }));
   document.getElementById('state-panel').textContent = JSON.stringify({ variant: current, settings: SETTINGS, lines, custom: quote.custom,
-    subtotal: +t.subtotal.toFixed(2), minimumJobApplies: t.minApplies, total: +t.total.toFixed(2) }, null, 2);
+    total: +t.total.toFixed(2) }, null, 2);
 }
 show(current);
 </script>
