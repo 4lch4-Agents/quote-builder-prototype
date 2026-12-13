@@ -2,11 +2,12 @@
 <!--
   PROTOTYPE: throwaway. Not the Quote Builder.
   Question: how should the Quote Builder look and behave on the owner's phone (and an office PC)?
-  Plan: two structurally different variants of one Quote Builder page, switchable via ?variant=A|C
+  Plan: three structurally different variants of one Quote Builder page, switchable via ?variant=A|B|C
   and the strip across the top (or the ← / → keys).
     A  Price sheet    : the whole Price Book as one scrolling list, a quantity box on every row (like his Excel sheet)
+    B  Quote first    : starts empty; "+ Add item" opens a picker; the quote is a list of line cards
     C  Walk the job   : pick the categories in this job, then one screen per category, then a review screen
-  The quote is shared across variants, so the same job can be compared in both.
+  The quote is shared across variants, so the same job can be compared in all three.
   Prices: GENERATED. Every price and allowance is a seeded random value, not a real price.
   Run: open this file in a browser. No server, no build, nothing saved.
 -->
@@ -100,7 +101,46 @@
     .A-side .total { font-size: 26px; font-weight: 700; }
   }
 
-  .custom-row { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-top: 8px; }
+  /* ---------- Variant B: quote first ---------- */
+  .B-wrap { max-width: 1200px; margin: 0 auto; }
+  .B-top { position: sticky; top: 0; z-index: 5; background: var(--accent); color: var(--accent-ink); padding: 14px 16px; }
+  .B-top .label { font-size: 13px; opacity: .85; }
+  .B-top .total { font-size: 34px; font-weight: 800; line-height: 1.1; }
+  .B-top .sub { font-size: 13px; opacity: .9; }
+  .B-main { padding: 12px 16px; }
+  .B-empty { text-align: center; padding: 48px 16px; color: var(--muted); }
+  .B-line { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
+  .B-line .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .B-line .name { font-weight: 600; }
+  .B-line .bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .B-line .cost { font-size: 18px; font-weight: 700; }
+  .B-line details { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .B-line .remove { border: 0; background: transparent; color: var(--danger); font-size: 14px; padding: 4px; min-height: 32px; }
+  .B-actions { display: flex; gap: 8px; position: sticky; bottom: var(--switcher-h); padding: 10px 16px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  .B-actions .btn.primary { flex: 1; font-size: 17px; }
+  .B-sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 50; }
+  .B-sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 10vh; z-index: 51; background: var(--bg); border-radius: 16px 16px 0 0;
+    display: flex; flex-direction: column; padding-bottom: var(--switcher-h); }
+  .B-sheet header { padding: 12px 16px 8px; display: flex; gap: 8px; align-items: center; }
+  .B-sheet header input { flex: 1; }
+  .B-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 16px 8px; scrollbar-width: none; }
+  .B-chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .B-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .B-pick { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+  .B-pick .group { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 12px 0 4px; }
+  .B-item { display: flex; width: 100%; text-align: left; justify-content: space-between; gap: 12px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; min-height: 48px; }
+  .B-item.in { border-color: var(--accent); }
+  .B-item .n { font-weight: 500; }
+  .B-custom { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-top: 8px; }
+  @media (min-width: 900px) {
+    .B-layout { display: grid; grid-template-columns: 420px 1fr; gap: 0; height: calc(100vh - var(--switcher-h) - 16px); }
+    .B-sheet-back { display: none; }
+    .B-sheet { position: static; border-radius: 0; border-right: 1px solid var(--line); padding-bottom: 0; overflow: hidden; }
+    .B-sheet .close { display: none; }
+    .B-right { overflow-y: auto; }
+    .B-actions .add { display: none; }
+  }
 
   /* ---------- Variant C: walk the job ---------- */
   .C-wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; min-height: calc(100vh - var(--switcher-h) - 16px); display: flex; flex-direction: column; }
@@ -373,7 +413,7 @@ A.render = function (app) {
 function customBlock() {
   return `<div class="A-cat" style="padding:12px 14px"><div style="font-weight:600">Custom lines</div>
     <div class="small muted">For anything not in the Price Book ("subject to quote" items)</div>
-    ${quote.custom.map(c => `<div class="custom-row"><input type="text" placeholder="Description" value="${esc(c.name)}" data-cname="${c.id}">
+    ${quote.custom.map(c => `<div class="B-custom"><input type="text" placeholder="Description" value="${esc(c.name)}" data-cname="${c.id}">
       <input type="number" inputmode="decimal" placeholder="$" value="${c.amount || ''}" data-camount="${c.id}"></div>`).join('')}
     <button class="btn ghost" style="margin-top:8px" data-addcustom>+ Custom line</button></div>`;
 }
@@ -383,6 +423,61 @@ function wireCustom(root, rerender) {
   root.querySelectorAll('[data-camount]').forEach(i => i.addEventListener('input', () => { quote.custom.find(c => c.id === +i.dataset.camount).amount = parseFloat(i.value) || 0; refresh(); }));
   root.querySelectorAll('[data-cremove]').forEach(b => b.addEventListener('click', () => { quote.custom = quote.custom.filter(c => c.id !== +b.dataset.cremove); rerender(); }));
 }
+
+// ===================== Variant B: Quote first =====================
+const B = { name: 'Quote first', sheetOpen: false, search: '', cat: null, focusId: null };
+B.render = function (app) {
+  const desktop = matchMedia('(min-width: 900px)').matches;
+  const showPicker = B.sheetOpen || desktop;
+  let lines = '';
+  for (const [id, l] of quote.lines) { const r = BOOK[id];
+    lines += `<div class="B-line"><div class="top"><div><div class="name">${esc(r.item)}</div><div class="small muted">${esc(r.cat)} · ${unitPrice(r)} ${breakHint(r)}</div></div>
+      <button class="remove" data-remove="${id}">Remove</button></div>
+      ${r.notes ? `<details><summary>Notes</summary>${esc(r.notes)}</details>` : ''}
+      <div class="bottom"><div class="stepper"><button class="icon-btn" data-dec="${id}" aria-label="Less">−</button>
+        <input type="number" inputmode="decimal" min="0" value="${l.qty || ''}" placeholder="0" data-qty="${id}" aria-label="Quantity in ${r.unit}">
+        <span class="muted small">${r.unit}</span><button class="icon-btn" data-inc="${id}" aria-label="More">+</button></div>
+        <div style="text-align:right"><div class="cost money" data-cost="${id}"></div><div class="hint" data-detail="${id}"></div></div></div>
+      ${accessInputs(r, l)}</div>`; }
+  for (const c of quote.custom) {
+    lines += `<div class="B-line"><div class="top"><div class="name">Custom line</div><button class="remove" data-cremove="${c.id}">Remove</button></div>
+      <div class="B-custom"><input type="text" placeholder="Description" value="${esc(c.name)}" data-cname="${c.id}"><input type="number" inputmode="decimal" placeholder="$" value="${c.amount || ''}" data-camount="${c.id}"></div></div>`; }
+
+  const q = B.search.trim().toLowerCase();
+  const rows = BOOK.filter(r => (!B.cat || r.cat === B.cat) && (!q || (r.item + ' ' + r.cat + ' ' + r.notes).toLowerCase().includes(q)));
+  let pick = '', last = null;
+  for (const r of rows) { if (r.cat !== last) { pick += `<div class="group">${esc(r.cat)}</div>`; last = r.cat; }
+    pick += `<button class="B-item ${quote.lines.has(r.id) ? 'in' : ''}" data-pick="${r.id}"><span><span class="n">${esc(r.item)}</span><br><span class="small muted">${r.notes ? esc(r.notes) : ''}</span></span>
+      <span class="small money">${quote.lines.has(r.id) ? '✓ ' : ''}${unitPrice(r)}</span></button>`; }
+  const picker = `<div class="B-sheet" role="dialog" aria-label="Add item"><header><input type="search" id="B-search" placeholder="Search the Price Book" value="${esc(B.search)}">
+      <button class="btn close" data-close>Done</button></header>
+    <div class="B-chips"><button class="B-chip ${!B.cat ? 'on' : ''}" data-cat="">All</button>${CATS.map(c => `<button class="B-chip ${B.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="B-pick">${pick || '<p class="muted">Nothing matches.</p>'}<button class="btn ghost" data-addcustom style="width:100%;margin-top:8px">+ Custom line (not in the Price Book)</button></div></div>`;
+
+  app.innerHTML = `<div class="B-wrap B-layout">
+    ${showPicker ? (desktop ? '' : '<div class="B-sheet-back" data-close></div>') + picker : ''}
+    <div class="B-right"><div class="B-top"><div class="label">Quote total</div><div class="total money" data-total></div><div class="sub" data-count></div></div>
+      <div class="B-main">
+        ${lines || `<div class="B-empty"><p style="font-size:18px">No items yet</p><p>Tap <b>+ Add item</b> to start${desktop ? ', or pick from the list on the left' : ''}.</p></div>`}</div>
+      <div class="B-actions"><button class="btn primary add" data-open>+ Add item</button></div></div></div>`;
+
+  app.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { B.sheetOpen = true; B.render(app); }));
+  app.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { B.sheetOpen = false; B.render(app); }));
+  app.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => { B.cat = b.dataset.cat || null; B.render(app); }));
+  app.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { const id = +b.dataset.pick; addLine(id); B.sheetOpen = false; B.focusId = id; B.render(app); }));
+  app.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => { quote.lines.delete(+b.dataset.remove); B.render(app); }));
+  app.querySelectorAll('[data-inc],[data-dec]').forEach(b => b.addEventListener('click', () => { const id = +(b.dataset.inc ?? b.dataset.dec);
+    const l = quote.lines.get(id); const next = Math.max(0, (l.qty || 0) + (b.dataset.inc ? 1 : -1)); l.qty = next;
+    app.querySelector(`[data-qty="${id}"]`).value = next || ''; refresh(); }));
+  // In B a line stays on the quote at qty 0 until Remove is tapped.
+  app.querySelectorAll('[data-qty]').forEach(i => i.addEventListener('input', () => { const l = quote.lines.get(+i.dataset.qty); l.qty = parseFloat(i.value) || 0; refresh(); }));
+  app.querySelectorAll('[data-steps]').forEach(i => i.addEventListener('input', () => { setSteps(+i.dataset.steps, i.value); refresh(); }));
+  const s = app.querySelector('#B-search');
+  if (s) s.addEventListener('input', () => { B.search = s.value; const pos = s.selectionStart; B.render(app); const n = app.querySelector('#B-search'); n.focus(); n.setSelectionRange(pos, pos); });
+  wireCustom(app, () => { B.sheetOpen = false; B.render(app); });
+  if (B.focusId != null) { const i = app.querySelector(`[data-qty="${B.focusId}"]`); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } B.focusId = null; }
+  refresh();
+};
 
 // ===================== Variant C: Walk the job =====================
 const C = { name: 'Walk the job', chosen: new Set(), step: 0 }; // step 0 = pick categories, 1..n = categories, n+1 = review
@@ -429,7 +524,7 @@ C.render = function (app) {
 };
 
 // ===================== Switcher + state panel =====================
-const VARIANTS = { A, C };
+const VARIANTS = { A, B, C };
 const KEYS = Object.keys(VARIANTS);
 let current = new URLSearchParams(location.search).get('variant');
 if (!KEYS.includes(current)) current = 'A';
@@ -448,6 +543,8 @@ addEventListener('keydown', e => {
   const t = e.target; if (t.closest && (t.closest('input, textarea, [contenteditable]'))) return;
   if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1);
 });
+let lastWide = matchMedia('(min-width: 900px)').matches;
+addEventListener('resize', () => { const w = matchMedia('(min-width: 900px)').matches; if (w !== lastWide) { lastWide = w; if (current === 'B') B.render(app); } });
 function dumpState() {
   const t = totals();
   const lines = [...quote.lines].map(([id, l]) => ({ category: BOOK[id].cat, item: BOOK[id].item, unit: BOOK[id].unit, qty: l.qty, ...(isAccess(BOOK[id]) ? { steps: l.steps } : {}), cost: +lineCost(BOOK[id], l).toFixed(2) }));
